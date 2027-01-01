@@ -1,0 +1,2070 @@
+• Review the full workflow if you were trying to accomplish something specific with it?
+• Add code coverage or PSScriptAnalyzer linting to the pipeline?
+• Fix a specific error you are seeing when running this workflow?      - name: Run security tests
+        shell: ${{ matrix.shell }}
+        run: |
+          Import-Module Pester -RequiredVersion 5.7.1
+
+          New-Item -ItemType Directory `
+            -Path 'test-results' `
+            -Force | Out-Null
+
+          $Config = New-PesterConfiguration
+          $Config.Run.Path = $env:TEST_PATH
+          $Config.Run.Exit = $true
+          $Config.Output.Verbosity = 'Detailed'
+
+          # Optional: Export results for CI reporting
+          $Config.TestResult.Enabled = $true
+          $Config.TestResult.OutputPath = "test-results/${{ matrix.id }}.xml"
+
+          Invoke-Pester -Configuration $Config
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f4aef607fa # v4.6.2
+        with:
+          name: test-results-${{ matrix.id }}
+          path: test-results/${{ matrix.id }}.xml
+name: PowerShell Security Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TEST_PATH: ./tests/security
+  SOURCE_PATH: ./src # Update to match where your PowerShell scripts/modules live
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / ${{ matrix.shell }}
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            shell: powershell
+            id: windows-ps51
+
+          - os: windows-latest
+            shell: pwsh
+            id: windows-ps7
+
+          - os: ubuntu-latest
+            shell: pwsh
+            id: linux-ps7
+
+          - os: macos-latest
+            shell: pwsh
+            id: macos-ps7
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Display PowerShell version
+        shell: ${{ matrix.shell }}
+        run: |
+          $PSVersionTable.PSVersion
+          $PSVersionTable.PSEdition
+
+      - name: Install Pester & PSScriptAnalyzer
+        shell: ${{ matrix.shell }}
+        run: |
+          if ($PSVersionTable.PSEdition -eq 'Desktop') {
+              [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+              Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
+          }
+
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+
+          Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: Run PSScriptAnalyzer (Security & Linting)
+        shell: ${{ matrix.shell }}
+        run: |
+          Import-Module PSScriptAnalyzer
+
+          $AnalyzerParams = @{
+              Path        = $env:SOURCE_PATH
+              Recurse     = $true
+              Severity    = @('Error', 'Warning')
+          }
+
+          $Results = Invoke-ScriptAnalyzer @AnalyzerParams
+          if ($Results) {
+              $Results | Format-Table -AutoSize
+              throw "PSScriptAnalyzer found $($Results.Count) issue(s)."
+          }
+
+          Write-Host "PSScriptAnalyzer passed with zero issues."
+
+      - name: Validate test path
+        shell: ${{ matrix.shell }}
+        run: |
+          if (-not (Test-Path -LiteralPath $env:TEST_PATH)) {
+              throw "Test path not found: $env:TEST_PATH"
+          }
+
+          Write-Host "Test path validated: $env:TEST_PATH"
+
+      - name: Run security tests & code coverage
+        shell: ${{ matrix.shell }}
+        run: |
+          Import-Module Pester -RequiredVersion 5.7.1
+
+          New-Item -ItemType Directory -Path 'test-results' -Force | Out-Null
+
+          $Config = New-PesterConfiguration
+          $Config.Run.Path = $env:TEST_PATH
+          $Config.Run.Exit = $true
+          $Config.Output.Verbosity = 'Detailed'
+
+          # JUnit/NUnit Test Results
+          $Config.TestResult.Enabled = $true
+          $Config.TestResult.OutputFormat = 'NUnitXml'
+          $Config.TestResult.OutputPath = "test-results/results-${{ matrix.id }}.xml"
+
+          # Code Coverage
+          $Config.CodeCoverage.Enabled = $true
+          $Config.CodeCoverage.Path = $env:SOURCE_PATH
+          $Config.CodeCoverage.OutputFormat = 'JaCoCo'
+          $Config.CodeCoverage.OutputPath = "test-results/coverage-${{ matrix.id }}.xml"
+
+          Invoke-Pester -Configuration $Config
+
+      - name: Upload test & coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f4aef607fa # v4.6.2
+        with:
+          name: test-results-${{ matrix.id }}
+          path: test-results/
+name: PowerShell Security Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TEST_PATH: ./tests/security
+  SOURCE_PATH: ./src # Update to match where your PowerShell scripts/modules live
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / ${{ matrix.shell }}
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            shell: powershell
+            id: windows-ps51
+
+          - os: windows-latest
+            shell: pwsh
+            id: windows-ps7
+
+          - os: ubuntu-latest
+            shell: pwsh
+            id: linux-ps7
+
+          - os: macos-latest
+            shell: pwsh
+            id: macos-ps7
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Display PowerShell version
+        shell: ${{ matrix.shell }}
+        run: |
+          $PSVersionTable.PSVersion
+          $PSVersionTable.PSEdition
+
+      - name: Install Pester & PSScriptAnalyzer
+        shell: ${{ matrix.shell }}
+        run: |
+          if ($PSVersionTable.PSEdition -eq 'Desktop') {
+              [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+              Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
+          }
+
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+
+          Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: Run PSScriptAnalyzer (Security & Linting)
+        shell: ${{ matrix.shell }}
+        run: |
+          Import-Module PSScriptAnalyzer
+
+          $AnalyzerParams = @{
+              Path     = $env:SOURCE_PATH
+              Recurse  = $true
+              Severity = @('Error', 'Warning')
+          }
+
+          $Results = Invoke-ScriptAnalyzer @AnalyzerParams
+          if ($Results) {
+              $Results | Format-Table -AutoSize
+              throw "PSScriptAnalyzer found $($Results.Count) issue(s)."
+          }
+
+          Write-Host "PSScriptAnalyzer passed with zero issues."
+
+      - name: Validate test path
+        shell: ${{ matrix.shell }}
+        run: |
+          if (-not (Test-Path -LiteralPath $env:TEST_PATH)) {
+              throw "Test path not found: $env:TEST_PATH"
+          }
+
+          Write-Host "Test path validated: $env:TEST_PATH"
+
+      - name: Run security tests & code coverage
+        shell: ${{ matrix.shell }}
+        run: |
+          Import-Module Pester -RequiredVersion 5.7.1
+
+          New-Item -ItemType Directory -Path 'test-results' -Force | Out-Null
+
+          $Config = New-PesterConfiguration
+          $Config.Run.Path = $env:TEST_PATH
+          $Config.Run.Exit = $true
+          $Config.Output.Verbosity = 'Detailed'
+
+          # JUnit/NUnit Test Results
+          $Config.TestResult.Enabled = $true
+          $Config.TestResult.OutputFormat = 'NUnitXml'
+          $Config.TestResult.OutputPath = "test-results/results-${{ matrix.id }}.xml"
+
+          # Code Coverage
+          $Config.CodeCoverage.Enabled = $true
+          $Config.CodeCoverage.Path = $env:SOURCE_PATH
+          $Config.CodeCoverage.OutputFormat = 'JaCoCo'
+          $Config.CodeCoverage.OutputPath = "test-results/coverage-${{ matrix.id }}.xml"
+
+          Invoke-Pester -Configuration $Config
+
+      - name: Upload test & coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f4aef607fa # v4.6.2
+        with:
+          name: test-results-${{ matrix.id }}
+          path: test-results/
+https://facebook.com/events/s/xreal-new-years-live-deals/2280531136233200/## v1.0.0 | 2026-12-31
+### PowerShell Security Testing Enhancements
+
+Introduced cross-platform Pester testing, parallel JSON Schema and redaction-rule validation, automatic test discovery, and enhanced GitHub Actions security and reporting.
+
+## Installation
+
+### 1. Install PowerShell 7 on Linux
+
+Choose the commands for your Linux distribution.
+
+#### Ubuntu
+
+Run in a Bash terminal:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y wget apt-transport-https software-properties-common
+
+source /etc/os-release
+
+wget -q https://packages.microsoft.com/config/ubuntu/$VERSION_ID/packages-microsoft-prod.deb
+
+sudo dpkg -i packages-microsoft-prod.deb
+rm packages-microsoft-prod.deb
+
+sudo apt-get update
+sudo apt-get install -y powershell
+```
+
+These commands use Microsoft's package repository for supported Ubuntu releases. [1](https://learn.microsoft.com/en-us/powershell/scripting/install/install-ubuntu?view=powershell-7.6)
+
+#### Debian
+
+```bash
+sudo apt-get update
+sudo apt-get install -y wget
+
+source /etc/os-release
+
+wget -q https://packages.microsoft.com/config/debian/$VERSION_ID/packages-microsoft-prod.deb
+
+sudo dpkg -i packages-microsoft-prod.deb
+rm packages-microsoft-prod.deb
+
+sudo apt-get update
+sudo apt-get install -y powershell
+```
+
+These commands use Microsoft's package repository for supported Debian releases. [2](https://learn.microsoft.com/en-us/powershell/scripting/install/install-debian?view=powershell-7.6)
+
+#### Red Hat Enterprise Linux (RHEL)
+
+```bash
+source /etc/os-release
+
+majorver=${VERSION_ID%.*}
+
+curl -sSL -O https://packages.microsoft.com/config/rhel/$majorver/packages-microsoft-prod.rpm
+
+sudo rpm -i packages-microsoft-prod.rpm
+rm packages-microsoft-prod.rpm
+
+sudo dnf update
+sudo dnf install -y powershell
+```
+
+These commands apply to supported RHEL releases with PowerShell packages available from Microsoft's repository. [3](https://learn.microsoft.com/en-us/powershell/scripting/install/install-rhel?view=powershell-7.6)
+
+### 2. Verify PowerShell Installation
+
+Run:
+
+```bash
+pwsh
+```
+
+Inside PowerShell:
+
+```powershell
+$PSVersionTable.PSVersion
+```
+
+Confirm that the major version is `7`.
+
+### 3. Install Pester 5.7.1
+
+Inside PowerShell 7:
+
+```powershell
+Install-Module Pester `
+    -RequiredVersion 5.7.1 `
+    -Scope CurrentUser `
+    -Force
+```
+
+Verify:
+
+```powershell
+Import-Module Pester -RequiredVersion 5.7.1
+
+Get-Module Pester
+```
+
+### 4. Install the GitHub Actions Workflow
+
+Add the workflow to:
+
+```text
+.github/workflows/powershell-tests.yml
+```
+
+Include the supporting files:
+
+```text
+PesterRedaction.ps1
+PesterRedaction.Tests.ps1
+redaction-patterns.schema.json
+redaction-patterns.example.json
+```
+
+### 5. Run Tests Locally
+
+From your repository root:
+
+```powershell
+Invoke-Pester -Path . -Output Detailed
+```
+
+### 6. Run Tests in GitHub Actions
+
+1. Open your GitHub repository.
+2. Select **Actions**.
+3. Select **PowerShell Security Tests**.
+4. Select **Run workflow**.
+5. Optionally specify test folders or redaction configurations.
+
+## Release Details
+
+| Field | Value |
+|---|---|
+| Version | `1.0.0` |
+| Tag | `v1.0.0` |
+| Release date | `2026-12-31` |
+| PowerShell | 5.1 and 7 |
+| Pester | 5.7.1 |
+| Platforms | Windows, Linux, macOS |
+
+### Download
+
+[GitHub Actions workflow](https://api.asm.skype.com/v1/objects/0-cus-d5-889cd9ead36dc3ae8c0c0cbaf83c70a1/views/original/powershell-tests.yml)
+
+**Note:** The Linux commands register Microsoft's package repository. Use them only on supported distribution versions and review the repository configuration before installation.
+
+*Writing changes: Added copy-ready installation commands for Ubuntu, Debian, and RHEL while retaining the existing GitHub Releases structure.*workflow_dispatch:
+  inputs:
+    test_paths:
+      description: 'Comma-separated test folders or .Tests.ps1 files'
+      required: false
+      default: '.'
+      type: string
+
+    config_path:
+      description: 'Relative path to redaction JSON config'
+      required: false
+      default: './redaction-patterns.example.json'
+      type: string
+$Tokens = $null
+$Errors = $null
+
+[System.Management.Automation.Language.Parser]::ParseFile(
+    (Resolve-Path .\Test-AzureOpenAI.ps1).Path,
+    [ref]$Tokens,
+    [ref]$Errors
+) | Out-Null
+
+$Errors | Format-List
+git diff -- Test-AzureOpenAI.ps1
+git apply .\security-hardening.patch
+git apply --check .\security-hardening.patch
+--- a/Test-AzureOpenAI.ps1
++++ b/Test-AzureOpenAI.ps1
+@@ -17,9 +17,12 @@
+ $AllowSelfSigned = $true
+ $TrustedSelfSignedThumbprint = "<APPROVED_THUMBPRINT>"
+ 
+-# Online, Offline, NoCheck
+-$RevocationMode = "NoCheck"
++# Separate revocation policies
++$SelfSignedRevocationMode = "NoCheck"
++$CARevocationMode = "Online"
+ 
+ $WarningDays = 30
+ 
+@@ -35,6 +38,7 @@
+ # Fixed, trusted OpenSSL installation
+ $OpenSSLPath = "C:\Program Files\OpenSSL-Win64\bin\openssl.exe"
++$ApprovedOpenSSLHash = "<APPROVED_SHA256_HASH>"
+ 
+ # Logging
+ $EnableLogging = $true
+
+@@ -65,7 +69,8 @@
+         "DaysRemaining",
+         "DryRun",
+-        "RequestId"
++        "RequestId",
++        "FailureCategory"
+     )
+ 
+@@ -99,6 +104,18 @@
+                     $SafeDetails[$Key] = $Text
+                 }
+             }
++            "FailureCategory" {
++                if ($Value -in @(
++                    "STARTUP_ERROR",
++                    "CERTIFICATE_ERROR",
++                    "NETWORK_ERROR",
++                    "AUTH_ERROR",
++                    "API_ERROR",
++                    "UNCLASSIFIED"
++                )) {
++                    $SafeDetails[$Key] = $Value
++                }
++            }
+         }
+     }
+ 
+@@ -115,6 +132,116 @@
+     Add-Content -LiteralPath $LogFile -Value $Json `
+         -Encoding UTF8 -ErrorAction Stop
+ }
+ 
++# ============================================================
++# SECURE LOG DIRECTORY
++# ============================================================
++
++function Protect-LogDirectory {
++    param([string]$Path)
++
++    if (-not (Test-Path -LiteralPath $Path)) {
++        New-Item -Path $Path -ItemType Directory `
++            -Force -ErrorAction Stop | Out-Null
++    }
++
++    $Identity = [Security.Principal.WindowsIdentity]::GetCurrent()
++    $UserSid = $Identity.User
++
++    $SystemSid = New-Object Security.Principal.SecurityIdentifier(
++        "S-1-5-18"
++    )
++
++    $AdminSid = New-Object Security.Principal.SecurityIdentifier(
++        "S-1-5-32-544"
++    )
++
++    $Acl = Get-Acl -LiteralPath $Path
++    $Acl.SetAccessRuleProtection($true, $false)
++
++    foreach ($Rule in @($Acl.Access)) {
++        $Acl.RemoveAccessRuleSpecific($Rule)
++    }
++
++    $Inheritance = (
++        [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor
++        [Security.AccessControl.InheritanceFlags]::ObjectInherit
++    )
++
++    $Propagation = [Security.AccessControl.PropagationFlags]::None
++    $Allow = [Security.AccessControl.AccessControlType]::Allow
++
++    foreach ($Sid in @($UserSid, $SystemSid, $AdminSid)) {
++        $Rule = New-Object Security.AccessControl.FileSystemAccessRule(
++            $Sid,
++            [Security.AccessControl.FileSystemRights]::FullControl,
++            $Inheritance,
++            $Propagation,
++            $Allow
++        )
++
++        $Acl.AddAccessRule($Rule)
++    }
++
++    Set-Acl -LiteralPath $Path -AclObject $Acl `
++        -ErrorAction Stop
++}
++
++# ============================================================
++# OPENSSL INTEGRITY
++# ============================================================
++
++function Test-OpenSSLIntegrity {
++    param(
++        [string]$Path,
++        [string]$ExpectedHash
++    )
++
++    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
++        throw "OpenSSL executable not found."
++    }
++
++    if ($ExpectedHash -notmatch '^[A-Fa-f0-9]{64}$') {
++        throw "Invalid approved OpenSSL SHA-256 hash."
++    }
++
++    $ActualHash = (
++        Get-FileHash -LiteralPath $Path -Algorithm SHA256
++    ).Hash
++
++    if ($ActualHash -ne $ExpectedHash.ToUpperInvariant()) {
++        throw "OpenSSL integrity verification failed."
++    }
++}
++
++# ============================================================
++# AZURE OPENAI CONFIGURATION VALIDATION
++# ============================================================
++
++function Test-AzureOpenAIConfiguration {
++    param(
++        [string]$Resource,
++        [string]$Deployment,
++        [string]$ApiVersion
++    )
++
++    if ($Resource -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,62}$') {
++        throw "Invalid Azure OpenAI resource name."
++    }
++
++    if ($Resource.EndsWith("-")) {
++        throw "Resource name cannot end with a hyphen."
++    }
++
++    if ($Deployment -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$') {
++        throw "Invalid deployment name."
++    }
++
++    if ($ApiVersion -notmatch '^\d{4}-\d{2}-\d{2}(-preview)?$') {
++        throw "Invalid API version."
++    }
++
++    $ValidatedEndpoint = "https://$Resource.openai.azure.com"
++    $Uri = [Uri]$ValidatedEndpoint
++
++    if (
++        $Uri.Scheme -ne "https" -or
++        $Uri.Port -ne 443 -or
++        $Uri.Host -ne "$Resource.openai.azure.com"
++    ) {
++        throw "Azure OpenAI endpoint validation failed."
++    }
++
++    return $ValidatedEndpoint
++}
++
+ # ============================================================
+ # COMPATIBILITY AND DEPENDENCIES
+ # ============================================================
+
+@@ -290,8 +417,16 @@
+     }
+     finally {
+         if (Test-Path -LiteralPath $TempDirectory) {
+-            Remove-Item -LiteralPath $TempDirectory `
+-                -Recurse -Force -ErrorAction SilentlyContinue
++            try {
++                Remove-Item -LiteralPath $TempDirectory `
++                    -Recurse -Force -ErrorAction Stop
++            }
++            catch {
++                Write-Warning "Temporary certificate cleanup failed."
++                throw "Temporary certificate cleanup failed."
++            }
+         }
+     }
+ }
+
+@@ -505,12 +640,16 @@
+     # Initialize logging
+     if ($EnableLogging) {
+ 
+-        if (-not (Test-Path -LiteralPath $LogDirectory)) {
+-            New-Item -Path $LogDirectory `
+-                -ItemType Directory -Force `
+-                -ErrorAction Stop | Out-Null
+-        }
++        Protect-LogDirectory -Path $LogDirectory
+ 
+         Write-StructuredLog `
+             -Event "SCRIPT_STARTED" `
+@@ -520,6 +659,11 @@
+             }
+     }
+ 
++    $Endpoint = Test-AzureOpenAIConfiguration `
++        -Resource $Resource `
++        -Deployment $Deployment `
++        -ApiVersion $ApiVersion
++
+     # Compatibility
+     Test-Compatibility -DryRun $DryRun
+
+@@ -580,12 +724,17 @@
+-        if ($RevocationMode -ne "NoCheck") {
++        if ($SelfSignedRevocationMode -ne "NoCheck") {
+             throw "Self-signed policy requires NoCheck."
+         }
+ 
++        Test-OpenSSLIntegrity `
++            -Path $OpenSSLPath `
++            -ExpectedHash $ApprovedOpenSSLHash
++
+         Test-SelfSignedSignature `
+             -Certificate $Certificate `
+             -OpenSSLPath $OpenSSLPath
+     }
+     else {
+ 
++        if ($CARevocationMode -ne "Online") {
++            throw "CA-issued certificates require online revocation."
++        }
++
+         Test-CertificateChain `
+             -Certificate $Certificate `
+-            -RevocationMode $RevocationMode
++            -RevocationMode $CARevocationMode
+     }
+
+@@ -650,14 +799,38 @@
+         # Full Azure authentication
+         $Stage = "AUTHENTICATION"
+ 
+         if ($Algorithm -ne "RSA") {
+             throw "Full Azure certificate login requires RSA."
+         }
+ 
++        $ExpectedAppId = ([Guid]$AppId).ToString()
++        $ExpectedTenantId = ([Guid]$TenantId).ToString()
++
+         Connect-AzAccount `
+             -ServicePrincipal `
+-            -ApplicationId $AppId `
+-            -Tenant $TenantId `
++            -ApplicationId $ExpectedAppId `
++            -Tenant $ExpectedTenantId `
+             -CertificateThumbprint (Normalize-Thumbprint $CertThumbprint) `
+             -ErrorAction Stop | Out-Null
+ 
++        $Context = Get-AzContext -ErrorAction Stop
++
++        if (-not $Context) {
++            throw "Azure context unavailable."
++        }
++
++        if ($Context.Tenant.Id -ne $ExpectedTenantId) {
++            throw "Authenticated tenant mismatch."
++        }
++
++        if ($Context.Account.Id -ne $ExpectedAppId) {
++            throw "Authenticated application mismatch."
++        }
++
++        if ($Context.Account.Type -ne "ServicePrincipal") {
++            throw "Unexpected Azure account type."
++        }
++
+         Write-StructuredLog `
+             -Event "AUTHENTICATION_SUCCESS" `
+             -Details @{ Stage = "AUTHENTICATION" }
+
+@@ -790,12 +963,35 @@
+ catch {
+ 
+     Write-Warning "Verification failed during stage: $Stage"
+ 
++    $FailureCategory = switch ($Stage) {
++        "STARTUP" {
++            "STARTUP_ERROR"
++        }
++        "CERTIFICATE" {
++            "CERTIFICATE_ERROR"
++        }
++        "CONNECTIVITY" {
++            "NETWORK_ERROR"
++        }
++        "AUTHENTICATION" {
++            "AUTH_ERROR"
++        }
++        "API" {
++            "API_ERROR"
++        }
++        default {
++            "UNCLASSIFIED"
++        }
++    }
++
+     Write-StructuredLog `
+         -Level "ERROR" `
+         -Event "SCRIPT_FAILED" `
+-        -Details @{ Stage = $Stage }
++        -Details @{
++            Stage = $Stage
++            FailureCategory = $FailureCategory
++        }
+ 
+     $ExitCode = 1
+ }
+#Requires -Version 5.1
+
+# ============================================================
+# Azure OpenAI Security & Diagnostics
+# PowerShell 5.1 / PowerShell 7 on Windows
+# ============================================================
+
+$ErrorActionPreference = "Stop"
+
+# ============================================================
+# CONFIGURATION
+# ============================================================
+
+$AppId = "<APPLICATION_CLIENT_ID>"
+$TenantId = "<TENANT_ID>"
+
+$CertThumbprint = "<CERTIFICATE_THUMBPRINT>"
+$CertStore = "Cert:\CurrentUser\My"
+
+$AllowSelfSigned = $true
+$TrustedSelfSignedThumbprint = "<APPROVED_THUMBPRINT>"
+
+# Online, Offline, NoCheck
+$RevocationMode = "NoCheck"
+
+$WarningDays = 30
+
+# $true: local validation + Azure connectivity only
+# $false: also authenticate and call Azure OpenAI
+$DryRun = $true
+
+$Resource = "<OPENAI_RESOURCE_NAME>"
+$Deployment = "<DEPLOYMENT_NAME>"
+$ApiVersion = "2024-10-21"
+
+$Endpoint = "https://$Resource.openai.azure.com"
+
+$ConnectivityTimeout = 10
+
+# Fixed, trusted OpenSSL installation
+$OpenSSLPath = "C:\Program Files\OpenSSL-Win64\bin\openssl.exe"
+
+# Logging
+$EnableLogging = $true
+$LogDirectory = Join-Path $env:LOCALAPPDATA "AzureOpenAI\Logs"
+$LogFile = Join-Path $LogDirectory "azure-openai-test.jsonl"
+$RunId = [Guid]::NewGuid().ToString()
+
+# ============================================================
+# STRUCTURED LOGGING
+# ============================================================
+
+function Write-StructuredLog {
+
+    param(
+        [ValidateSet("DEBUG", "INFO", "WARN", "ERROR")]
+        [string]$Level = "INFO",
+
+        [Parameter(Mandatory = $true)]
+        [ValidateSet(
+            "SCRIPT_STARTED",
+            "COMPATIBILITY_PASSED",
+            "PARAMETERS_VALIDATED",
+            "CERTIFICATE_VALIDATED",
+            "SIGNING_VERIFIED",
+            "CONNECTIVITY_PASSED",
+            "DRY_RUN_COMPLETED",
+            "AUTHENTICATION_SUCCESS",
+            "API_TEST_SUCCESS",
+            "API_TEST_FAILED",
+            "SCRIPT_FAILED",
+            "SCRIPT_COMPLETED"
+        )]
+        [string]$Event,
+
+        [hashtable]$Details = @{}
+    )
+
+    if (-not $EnableLogging) {
+        return
+    }
+
+    $AllowedFields = @(
+        "Stage",
+        "StatusCode",
+        "Algorithm",
+        "DaysRemaining",
+        "DryRun",
+        "RequestId"
+    )
+
+    $SafeDetails = @{}
+
+    foreach ($Key in $Details.Keys) {
+
+        if ($Key -notin $AllowedFields) {
+            continue
+        }
+
+        $Value = $Details[$Key]
+
+        switch ($Key) {
+            "StatusCode" {
+                $SafeDetails[$Key] = [int]$Value
+            }
+            "DaysRemaining" {
+               
+# ============================================================
+# Azure OpenAI Connectivity Verification
+# ============================================================
+
+function Test-AzureOpenAIConnectivity {
+
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Endpoint,
+
+        [int]$Port = 443,
+
+        [int]$TimeoutSeconds = 10
+    )
+
+    $Uri = [Uri]$Endpoint
+    $HostName = $Uri.DnsSafeHost
+
+    if ($Uri.Scheme -ne "https") {
+        throw "Only HTTPS endpoints are permitted."
+    }
+
+    Write-Host ""
+    Write-Host "Testing Azure connectivity..."
+    Write-Host "Endpoint: $HostName"
+
+    # --------------------------------------------------------
+    # 1. DNS Resolution
+    # --------------------------------------------------------
+
+    try {
+
+        $Addresses = [System.Net.Dns]::GetHostAddresses(
+            $HostName
+        )
+
+        if (-not $Addresses -or $Addresses.Count -eq 0) {
+            throw "No IP addresses returned."
+        }
+
+        Write-Host "DNS resolution successful."
+
+        foreach ($Address in $Addresses) {
+            Write-Host "Resolved IP: $Address"
+        }
+    }
+    catch {
+        throw "DNS resolution failed: $($_.Exception.Message)"
+    }
+
+    # --------------------------------------------------------
+    # 2. TCP Connectivity
+    # --------------------------------------------------------
+
+    $TcpClient = New-Object System.Net.Sockets.TcpClient
+
+    try {
+
+        $AsyncResult = $TcpClient.BeginConnect(
+            $HostName,
+            $Port,
+            $null,
+            $null
+        )
+
+        $Connected = $AsyncResult.AsyncWaitHandle.WaitOne(
+            [TimeSpan]::FromSeconds($TimeoutSeconds)
+        )
+
+        if (-not $Connected) {
+            throw "TCP connection timed out."
+        }
+
+        $TcpClient.EndConnect($AsyncResult)
+
+        Write-Host "TCP connectivity successful."
+
+        # ----------------------------------------------------
+        # 3. TLS Verification
+        # ----------------------------------------------------
+
+        $SslStream = New-Object System.Net.Security.SslStream(
+            $TcpClient.GetStream(),
+            $false
+        )
+
+        try {
+
+            # Uses normal platform certificate validation.
+            # No certificate-validation bypass is installed.
+            $SslStream.AuthenticateAsClient($HostName)
+
+            if (-not $SslStream.IsAuthenticated) {
+                throw "TLS authentication failed."
+            }
+
+            Write-Host "TLS authentication successful."
+
+            Write-Host "TLS Protocol: $($SslStream.SslProtocol)"
+
+            Write-Host ""
+            Write-Host "Azure connectivity verification passed."
+
+            return $true
+        }
+        finally {
+            $SslStream.Dispose()
+        }
+    }
+    catch {
+        throw "Azure connectivity test failed: $($_.Exception.Message)"
+    }
+    finally {
+        $TcpClient.Dispose()
+    }
+}
+# ============================================================
+# Azure OpenAI Certificate Authentication & API Test
+# PowerShell 5.1 / PowerShell 7 on Windows
+#
+# Features:
+# - Windows Certificate Store
+# - Certificate expiry validation
+# - Private key verification
+# - Self-signed certificate signature verification
+# - Certificate thumbprint pinning
+# - Configurable revocation checking
+# - Dry-run verification
+# - Azure OpenAI API test
+# - HTTP error diagnostics
+# ============================================================
+
+$ErrorActionPreference = "Stop"
+
+# ============================================================
+# 1. CONFIGURATION
+# ============================================================
+
+$AppId = "<APPLICATION_CLIENT_ID>"
+$TenantId = "<TENANT_ID>"
+
+$CertThumbprint = "<CERTIFICATE_THUMBPRINT>"
+
+$CertStore = "Cert:\CurrentUser\My"
+
+# Self-signed certificate settings
+$AllowSelfSigned = $true
+
+# Must be independently approved.
+# Do not automatically populate this from the certificate.
+$TrustedSelfSignedThumbprint = "<APPROVED_THUMBPRINT>"
+
+# Revocation modes:
+# Online, Offline, NoCheck
+$RevocationMode = "NoCheck"
+
+# Certificate expiry threshold
+$WarningDays = 30
+
+# Dry-run mode:
+# true  = certificate validation only
+# false = certificate validation + Azure authentication + API
+$DryRun = $true
+
+# Azure OpenAI configuration
+$Resource = "<OPENAI_RESOURCE_NAME>"
+$Deployment = "<DEPLOYMENT_NAME>"
+
+$Endpoint = "https://$Resource.openai.azure.com"
+$ApiVersion = "2024-10-21"
+
+# ============================================================
+# 2. HELPER FUNCTIONS
+# ============================================================
+
+function Normalize-Thumbprint {
+
+    param(
+        [string]$Thumbprint
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Thumbprint)) {
+        throw "Certificate thumbprint cannot be empty."
+    }
+
+    $Normalized = (
+        $Thumbprint -replace '[^0-9a-fA-F]', ''
+    ).ToUpperInvariant()
+
+    if (
+        $Normalized.Length -ne 40 -and
+        $Normalized.Length -ne 64
+    ) {
+        throw "Invalid certificate thumbprint length."
+    }
+
+    return $Normalized
+}
+
+
+function Test-SelfSignedSignature {
+
+    param(
+        [System.Security.Cryptography.X509Certificates.X509Certificate2]
+        $Certificate
+    )
+
+    Write-Host "Verifying self-signed certificate signature..."
+
+    # OpenSSL is required for cryptographic self-signature
+    # verification in this cross-version script.
+    $OpenSSL = Get-Command openssl.exe -ErrorAction SilentlyContinue
+
+    if (-not $OpenSSL) {
+        throw "OpenSSL is required for self-signed verification."
+    }
+
+    # Create a temporary directory.
+    # Only the public certificate is written to disk.
+    $TempDirectory = Join-Path `
+        ([System.IO.Path]::GetTempPath()) `
+        ([Guid]::NewGuid().ToString("N"))
+
+    New-Item `
+        -Path $TempDirectory `
+        -ItemType Directory `
+        -ErrorAction Stop | Out-Null
+
+    $DerPath = Join-Path $TempDirectory "certificate.der"
+    $PemPath = Join-Path $TempDirectory "certificate.pem"
+
+    try {
+
+        # Export public certificate only.
+        [System.IO.File]::WriteAllBytes(
+            $DerPath,
+            $Certificate.RawData
+        )
+
+        # Convert DER to PEM.
+        $ConvertOutput = & $OpenSSL.Source x509 `
+            -inform DER `
+            -in $DerPath `
+            -out $PemPath 2>&1
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Certificate conversion failed: $ConvertOutput"
+        }
+
+        # Verify the self-signature cryptographically.
+        #
+        # -check_ss_sig explicitly checks the root's
+        # self-signature.
+        #
+        # The approved certificate acts as its own
+        # trust anchor for this local verification.
+        $VerifyOutput = & $OpenSSL.Source verify `
+            -check_ss_sig `
+            -CAfile $PemPath `
+            $PemPath 2>&1
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Self-signature verification failed: $VerifyOutput"
+        }
+
+        Write-Host "Self-signature cryptographically verified."
+
+        return $true
+    }
+    finally {
+
+        # Remove temporary public certificate files.
+        if (Test-Path $TempDirectory) {
+            Remove-Item `
+                -Path $TempDirectory `
+                -Recurse `
+                -Force `
+                -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+
+function Test-CertificateChain {
+
+    param(
+        [System.Security.Cryptography.X509Certificates.X509Certificate2]
+        $Certificate,
+
+        [string]$RevocationMode
+    )
+
+    Write-Host "Validating certificate chain..."
+
+    $ValidModes = @(
+        "Online",
+        "Offline",
+        "NoCheck"
+    )
+
+    if ($RevocationMode -notin $ValidModes) {
+        throw "Invalid revocation mode."
+    }
+
+    $Chain = New-Object `
+        System.Security.Cryptography.X509Certificates.X509Chain
+
+    try {
+
+        $Chain.ChainPolicy.RevocationMode = $RevocationMode
+
+        $Chain.ChainPolicy.RevocationFlag = "ExcludeRoot"
+
+        $Chain.ChainPolicy.VerificationFlags = "NoFlag"
+
+        $Chain.ChainPolicy.UrlRetrievalTimeout =
+            [TimeSpan]::FromSeconds(15)
+
+        $Valid = $Chain.Build($Certificate)
+
+        if (-not $Valid) {
+
+            foreach ($Status in $Chain.ChainStatus) {
+
+                Write-Warning (
+                    "$($Status.Status): " +
+                    "$($Status.StatusInformation)"
+                )
+            }
+
+            throw "Certificate chain validation failed."
+        }
+
+        Write-Host "Certificate chain validation successful."
+
+        return $true
+    }
+    finally {
+        $Chain.Dispose()
+    }
+}
+
+
+# ============================================================
+# 3. LOAD CERTIFICATE
+# ============================================================
+
+Write-Host ""
+Write-Host "========================================"
+Write-Host "Azure OpenAI Certificate Verification"
+Write-Host "========================================"
+
+$NormalizedThumbprint = Normalize-Thumbprint $CertThumbprint
+
+$CertPath = "$CertStore\$NormalizedThumbprint"
+
+$Certificate = Get-Item `
+    -Path $CertPath `
+    -ErrorAction Stop
+
+Write-Host "Certificate found."
+
+Write-Host "Subject: $($Certificate.Subject)"
+Write-Host "Issuer: $($Certificate.Issuer)"
+Write-Host "Thumbprint: $($Certificate.Thumbprint)"
+
+# ============================================================
+# 4. PRIVATE KEY VALIDATION
+# ============================================================
+
+if (-not $Certificate.HasPrivateKey) {
+    throw "Certificate does not contain a private key."
+}
+
+Write-Host "Private key is present."
+
+# Note:
+# HasPrivateKey confirms the key is associated with the
+# certificate. Actual signing-key access is tested
+# during authentication.
+
+# ============================================================
+# 5. EXPIRY VALIDATION
+# ============================================================
+
+$Now = Get-Date
+
+if ($Certificate.NotBefore -gt $Now) {
+    throw "Certificate is not yet valid."
+}
+
+if ($Certificate.NotAfter -le $Now) {
+    throw "Certificate has expired."
+}
+
+$DaysRemaining = (
+    $Certificate.NotAfter - $Now
+).TotalDays
+
+Write-Host "Valid From: $($Certificate.NotBefore)"
+Write-Host "Valid Until: $($Certificate.NotAfter)"
+
+Write-Host (
+    "Days Remaining: " +
+    [math]::Floor($DaysRemaining)
+)
+
+if ($DaysRemaining -le $WarningDays) {
+    throw "Certificate expires within $WarningDays days. Renew it."
+}
+
+Write-Host "Certificate expiry validation passed."
+
+# ============================================================
+# 6. SELF-SIGNED DETECTION
+# ============================================================
+
+# Matching subject and issuer indicates self-issued.
+# It does not, by itself, prove a valid self-signature.
+
+$SubjectBytes = [Convert]::ToBase64String(
+    $Certificate.SubjectName.RawData
+)
+
+$IssuerBytes = [Convert]::ToBase64String(
+    $Certificate.IssuerName.RawData
+)
+
+$IsSelfIssued = ($SubjectBytes -eq $IssuerBytes)
+
+# ============================================================
+# 7. CERTIFICATE VALIDATION
+# ============================================================
+
+if ($IsSelfIssued) {
+
+    Write-Host "Self-issued certificate detected."
+
+    if (-not $AllowSelfSigned) {
+        throw "Self-signed certificates are not permitted."
+    }
+
+    $ExpectedThumbprint = Normalize-Thumbprint `
+        $TrustedSelfSignedThumbprint
+
+    $ActualThumbprint = Normalize-Thumbprint `
+        $Certificate.Thumbprint
+
+    if ($ActualThumbprint -ne $ExpectedThumbprint) {
+        throw "Certificate thumbprint does not match approved value."
+    }
+
+    Write-Host "Certificate thumbprint matches approved value."
+
+    # Cryptographically verify the self-signature.
+    Test-SelfSignedSignature `
+        -Certificate $Certificate | Out-Null
+
+    # The pinned self-signed certificate is explicitly
+    # trusted for this operation.
+    #
+    # This does not modify the Windows Trusted Root store.
+    #
+    # Revocation checking is not performed for this
+    # standalone pinned certificate.
+    if ($RevocationMode -ne "NoCheck") {
+        Write-Warning (
+            "Revocation mode is $RevocationMode, but " +
+            "this pinned self-signed certificate has no " +
+            "separate revocation authority configured."
+        )
+    }
+
+    Write-Host "Approved self-signed certificate validated."
+}
+else {
+
+    Write-Host "CA-issued certificate detected."
+
+    # Perform normal chain and revocation validation.
+    Test-CertificateChain `
+        -Certificate $Certificate `
+        -RevocationMode $RevocationMode | Out-Null
+}
+
+# ============================================================
+# 8. DRY-RUN MODE
+# ============================================================
+
+if ($DryRun) {
+
+    Write-Host ""
+    Write-Host "========================================"
+    Write-Host "DRY RUN COMPLETED"
+    Write-Host "========================================"
+
+    Write-Host "Certificate: VALID"
+    Write-Host "Private key: PRESENT"
+    Write-Host "Expiry: VALID"
+    Write-Host "Certificate policy: PASSED"
+
+    Write-Host ""
+    Write-Host "Azure authentication: NOT ATTEMPTED"
+    Write-Host "Azure OpenAI API: NOT CALLED"
+
+    Write-Host ""
+    Write-Host "Dry-run verification successful."
+
+    return
+}
+
+# ============================================================
+# 9. AUTHENTICATE SERVICE PRINCIPAL
+# ============================================================
+
+Write-Host ""
+Write-Host "Authenticating service principal..."
+
+Import-Module Az.Accounts -ErrorAction Stop
+
+Connect-AzAccount `
+    -ServicePrincipal `
+    -ApplicationId $AppId `
+    -Tenant $TenantId `
+    -CertificateThumbprint $NormalizedThumbprint `
+    -ErrorAction Stop | Out-Null
+
+Write-Host "Authentication successful."
+
+# ============================================================
+# 10. OBTAIN AZURE OPENAI TOKEN
+# ============================================================
+
+Write-Host "Requesting Azure OpenAI token..."
+
+$AccessToken = Get-AzAccessToken `
+    -ResourceUrl "https://cognitiveservices.azure.com" `
+    -ErrorAction Stop
+
+$Token = $null
+
+if ($AccessToken.Token -is [securestring]) {
+
+    $Bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR(
+        $AccessToken.Token
+    )
+
+    try {
+
+        $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR(
+            $Bstr
+        )
+    }
+    finally {
+
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR(
+            $Bstr
+        )
+    }
+}
+else {
+    $Token = $AccessToken.Token
+}
+
+if (-not $Token) {
+    throw "Failed to obtain Azure OpenAI token."
+}
+
+Write-Host "Azure OpenAI token acquired."
+
+# ============================================================
+# 11. BUILD API REQUEST
+# ============================================================
+
+$Uri = (
+    "$Endpoint/openai/deployments/" +
+    "$Deployment/chat/completions" +
+    "?api-version=$ApiVersion"
+)
+
+$Headers = @{
+    Authorization = "Bearer $Token"
+}
+
+$Body = @{
+    messages = @(
+        @{
+            role = "user"
+            content = "Reply with OK"
+        }
+    )
+    max_tokens = 20
+} | ConvertTo-Json -Depth 5
+
+# ============================================================
+# 12. EXECUTE AZURE OPENAI API TEST
+# ============================================================
+
+Write-Host ""
+Write-Host "Testing Azure OpenAI API..."
+
+try {
+
+    $Response = Invoke-WebRequest `
+        -Uri $Uri `
+        -Method POST `
+        -Headers $Headers `
+        -ContentType "application/json" `
+        -Body $Body `
+        -UseBasicParsing `
+        -ErrorAction Stop
+
+    Write-Host "HTTP Status: $([int]$Response.StatusCode)"
+
+    Write-Host "Azure OpenAI access successful."
+
+    Write-Host ""
+    Write-Host "Response:"
+    Write-Host $Response.Content
+}
+catch {
+
+    $ErrorResponse = $_.Exception.Response
+
+    if ($ErrorResponse) {
+
+        $StatusCode = [int]$ErrorResponse.StatusCode
+
+        Write-Host "HTTP Status: $StatusCode"
+
+        Write-Host ""
+        Write-Host "Response Headers:"
+
+        $ErrorResponse.Headers
+
+        Write-Host ""
+        Write-Host "Error Body:"
+
+        $Stream = $ErrorResponse.GetResponseStream()
+
+        if ($Stream) {
+
+            $Reader = New-Object System.IO.StreamReader($Stream)
+
+            try {
+                $Reader.ReadToEnd()
+            }
+            finally {
+                $Reader.Dispose()
+            }
+        }
+
+        switch ($StatusCode) {
+
+            401 {
+                Write-Warning "Authentication failed."
+            }
+
+            403 {
+                Write-Warning (
+                    "Access denied. Check Azure RBAC " +
+                    "and network restrictions."
+                )
+            }
+
+            404 {
+                Write-Warning (
+                    "Check Azure OpenAI endpoint " +
+                    "and deployment name."
+                )
+            }
+
+            429 {
+                Write-Warning "Rate limit or quota exceeded."
+            }
+
+            default {
+                Write-Warning "Azure OpenAI request failed."
+            }
+        }
+    }
+    else {
+        Write-Error $_.Exception.Message
+    }
+}
+finally {
+
+    Remove-Variable Token -ErrorAction SilentlyContinue
+
+    Remove-Variable AccessToken -ErrorAction SilentlyContinue
+
+    Write-Host ""
+    Write-Host "API test completed."
+}
+Install-Module Az.Accounts -Scope CurrentUser
+# ============================================================
+# Azure OpenAI Certificate Authentication & API Test
+# PowerShell 5.1 / PowerShell 7 on Windows
+#
+# Features:
+# - Windows Certificate Store
+# - Certificate expiry validation
+# - Private key verification
+# - Self-signed certificate signature verification
+# - Certificate thumbprint pinning
+# - Configurable revocation checking
+# - Dry-run verification
+# - Azure OpenAI API test
+# - HTTP error diagnostics
+# ============================================================
+
+$ErrorActionPreference = "Stop"
+
+# ============================================================
+# 1. CONFIGURATION
+# ============================================================
+
+$AppId = "<APPLICATION_CLIENT_ID>"
+$TenantId = "<TENANT_ID>"
+
+$CertThumbprint = "<CERTIFICATE_THUMBPRINT>"
+
+$CertStore = "Cert:\CurrentUser\My"
+
+# Self-signed certificate settings
+$AllowSelfSigned = $true
+
+# Must be independently approved.
+# Do not automatically populate this from the certificate.
+$TrustedSelfSignedThumbprint = "<APPROVED_THUMBPRINT>"
+
+# Revocation modes:
+# Online, Offline, NoCheck
+$RevocationMode = "NoCheck"
+
+# Certificate expiry threshold
+$WarningDays = 30
+
+# Dry-run mode:
+# true  = certificate validation only
+# false = certificate validation + Azure authentication + API
+$DryRun = $true
+
+# Azure OpenAI configuration
+$Resource = "<OPENAI_RESOURCE_NAME>"
+$Deployment = "<DEPLOYMENT_NAME>"
+
+$Endpoint = "https://$Resource.openai.azure.com"
+$ApiVersion = "2024-10-21"
+
+# ============================================================
+# 2. HELPER FUNCTIONS
+# ============================================================
+
+function Normalize-Thumbprint {
+
+    param(
+        [string]$Thumbprint
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Thumbprint)) {
+        throw "Certificate thumbprint cannot be empty."
+    }
+
+    $Normalized = (
+        $Thumbprint -replace '[^0-9a-fA-F]', ''
+    ).ToUpperInvariant()
+
+    if (
+        $Normalized.Length -ne 40 -and
+        $Normalized.Length -ne 64
+    ) {
+        throw "Invalid certificate thumbprint length."
+    }
+
+    return $Normalized
+}
+
+
+function Test-SelfSignedSignature {
+
+    param(
+        [System.Security.Cryptography.X509Certificates.X509Certificate2]
+        $Certificate
+    )
+
+    Write-Host "Verifying self-signed certificate signature..."
+
+    # OpenSSL is required for cryptographic self-signature
+    # verification in this cross-version script.
+    $OpenSSL = Get-Command openssl.exe -ErrorAction SilentlyContinue
+
+    if (-not $OpenSSL) {
+        throw "OpenSSL is required for self-signed verification."
+    }
+
+    # Create a temporary directory.
+    # Only the public certificate is written to disk.
+    $TempDirectory = Join-Path `
+        ([System.IO.Path]::GetTempPath()) `
+        ([Guid]::NewGuid().ToString("N"))
+
+    New-Item `
+        -Path $TempDirectory `
+        -ItemType Directory `
+        -ErrorAction Stop | Out-Null
+
+    $DerPath = Join-Path $TempDirectory "certificate.der"
+    $PemPath = Join-Path $TempDirectory "certificate.pem"
+
+    try {
+
+        # Export public certificate only.
+        [System.IO.File]::WriteAllBytes(
+            $DerPath,
+            $Certificate.RawData
+        )
+
+        # Convert DER to PEM.
+        $ConvertOutput = & $OpenSSL.Source x509 `
+            -inform DER `
+            -in $DerPath `
+            -out $PemPath 2>&1
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Certificate conversion failed: $ConvertOutput"
+        }
+
+        # Verify the self-signature cryptographically.
+        #
+        # -check_ss_sig explicitly checks the root's
+        # self-signature.
+        #
+        # The approved certificate acts as its own
+        # trust anchor for this local verification.
+        $VerifyOutput = & $OpenSSL.Source verify `
+            -check_ss_sig `
+            -CAfile $PemPath `
+            $PemPath 2>&1
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Self-signature verification failed: $VerifyOutput"
+        }
+
+        Write-Host "Self-signature cryptographically verified."
+
+        return $true
+    }
+    finally {
+
+        # Remove temporary public certificate files.
+        if (Test-Path $TempDirectory) {
+            Remove-Item `
+                -Path $TempDirectory `
+                -Recurse `
+                -Force `
+                -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+
+function Test-CertificateChain {
+
+    param(
+        [System.Security.Cryptography.X509Certificates.X509Certificate2]
+        $Certificate,
+
+        [string]$RevocationMode
+    )
+
+    Write-Host "Validating certificate chain..."
+
+    $ValidModes = @(
+        "Online",
+        "Offline",
+        "NoCheck"
+    )
+
+    if ($RevocationMode -notin $ValidModes) {
+        throw "Invalid revocation mode."
+    }
+
+    $Chain = New-Object `
+        System.Security.Cryptography.X509Certificates.X509Chain
+
+    try {
+
+        $Chain.ChainPolicy.RevocationMode = $RevocationMode
+
+        $Chain.ChainPolicy.RevocationFlag = "ExcludeRoot"
+
+        $Chain.ChainPolicy.VerificationFlags = "NoFlag"
+
+        $Chain.ChainPolicy.UrlRetrievalTimeout =
+            [TimeSpan]::FromSeconds(15)
+
+        $Valid = $Chain.Build($Certificate)
+
+        if (-not $Valid) {
+
+            foreach ($Status in $Chain.ChainStatus) {
+
+                Write-Warning (
+                    "$($Status.Status): " +
+                    "$($Status.StatusInformation)"
+                )
+            }
+
+            throw "Certificate chain validation failed."
+        }
+
+        Write-Host "Certificate chain validation successful."
+
+        return $true
+    }
+    finally {
+        $Chain.Dispose()
+    }
+}
+
+
+# ============================================================
+# 3. LOAD CERTIFICATE
+# ============================================================
+
+Write-Host ""
+Write-Host "========================================"
+Write-Host "Azure OpenAI Certificate Verification"
+Write-Host "========================================"
+
+$NormalizedThumbprint = Normalize-Thumbprint $CertThumbprint
+
+$CertPath = "$CertStore\$NormalizedThumbprint"
+
+$Certificate = Get-Item `
+    -Path $CertPath `
+    -ErrorAction Stop
+
+Write-Host "Certificate found."
+
+Write-Host "Subject: $($Certificate.Subject)"
+Write-Host "Issuer: $($Certificate.Issuer)"
+Write-Host "Thumbprint: $($Certificate.Thumbprint)"
+
+# ============================================================
+# 4. PRIVATE KEY VALIDATION
+# ============================================================
+
+if (-not $Certificate.HasPrivateKey) {
+    throw "Certificate does not contain a private key."
+}
+
+Write-Host "Private key is present."
+
+# Note:
+# HasPrivateKey confirms the key is associated with the
+# certificate. Actual signing-key access is tested
+# during authentication.
+
+# ============================================================
+# 5. EXPIRY VALIDATION
+# ============================================================
+
+$Now = Get-Date
+
+if ($Certificate.NotBefore -gt $Now) {
+    throw "Certificate is not yet valid."
+}
+
+if ($Certificate.NotAfter -le $Now) {
+    throw "Certificate has expired."
+}
+
+$DaysRemaining = (
+    $Certificate.NotAfter - $Now
+).TotalDays
+
+Write-Host "Valid From: $($Certificate.NotBefore)"
+Write-Host "Valid Until: $($Certificate.NotAfter)"
+
+Write-Host (
+    "Days Remaining: " +
+    [math]::Floor($DaysRemaining)
+)
+
+if ($DaysRemaining -le $WarningDays) {
+    throw "Certificate expires within $WarningDays days. Renew it."
+}
+
+Write-Host "Certificate expiry validation passed."
+
+# ============================================================
+# 6. SELF-SIGNED DETECTION
+# ============================================================
+
+# Matching subject and issuer indicates self-issued.
+# It does not, by itself, prove a valid self-signature.
+
+$SubjectBytes = [Convert]::ToBase64String(
+    $Certificate.SubjectName.RawData
+)
+
+$IssuerBytes = [Convert]::ToBase64String(
+    $Certificate.IssuerName.RawData
+)
+
+$IsSelfIssued = ($SubjectBytes -eq $IssuerBytes)
+
+# ============================================================
+# 7. CERTIFICATE VALIDATION
+# ============================================================
+
+if ($IsSelfIssued) {
+
+    Write-Host "Self-issued certificate detected."
+
+    if (-not $AllowSelfSigned) {
+        throw "Self-signed certificates are not permitted."
+    }
+
+    $ExpectedThumbprint = Normalize-Thumbprint `
+        $TrustedSelfSignedThumbprint
+
+    $ActualThumbprint = Normalize-Thumbprint `
+        $Certificate.Thumbprint
+
+    if ($ActualThumbprint -ne $ExpectedThumbprint) {
+        throw "Certificate thumbprint does not match approved value."
+    }
+
+    Write-Host "Certificate thumbprint matches approved value."
+
+    # Cryptographically verify the self-signature.
+    Test-SelfSignedSignature `
+        -Certificate $Certificate | Out-Null
+
+    # The pinned self-signed certificate is explicitly
+    # trusted for this operation.
+    #
+    # This does not modify the Windows Trusted Root store.
+    #
+    # Revocation checking is not performed for this
+    # standalone pinned certificate.
+    if ($RevocationMode -ne "NoCheck") {
+        Write-Warning (
+            "Revocation mode is $RevocationMode, but " +
+            "this pinned self-signed certificate
+$AllowSelfSigned = $true
+$RevocationMode = "NoCheck"
+Write-Host "Authenticating service principal..."
+
+Connect-AzAccount `
+    -ServicePrincipal `
+    -ApplicationId $AppId `
+    -Tenant $TenantId `
+    -CertificateThumbprint $CertThumbprint `
+    -ErrorAction Stop | Out-Null
+
+Write-Host "Authentication successful."
+# 2. Certificate authentication
+Write-Host "Authenticating service principal..."
+
+$Token = $null
+
+if ($CertType -eq "PEM") {
+
+    if (-not (Test-Path $PemPath)) {
+        throw "PEM certificate not found."
+    }
+
+    az login `
+        --service-principal `
+        --username $AppId `
+        --certificate $PemPath `
+        --tenant $TenantId `
+        --output none
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "PEM authentication failed."
+    }
+
+    $Token = az account get-access-token `
+        --resource "https://cognitiveservices.azure.com" `
+        --query accessToken `
+        -o tsv
+
+    if ($LASTEXITCODE -ne 0 -or -not $Token) {
+        throw "Failed to obtain Azure OpenAI token."
+    }
+}
+elseif ($CertType -eq "PFX") {
+
+    if (-not (Test-Path $PfxPath)) {
+        throw "PFX certificate not found."
+    }
+
+    # Requires Az.Accounts
+    Import-Module Az.Accounts -ErrorAction Stop
+
+    # Prompt securely for PFX password
+    $PfxPassword = Read-Host `
+        "Enter PFX certificate password" `
+        -AsSecureString
+
+    Connect-AzAccount `
+        -ServicePrincipal `
+        -ApplicationId $AppId `
+        -Tenant $TenantId `
+        -CertificatePath $PfxPath `
+        -CertificatePassword $PfxPassword `
+        -ErrorAction Stop | Out-Null
+
+    # Obtain Azure OpenAI token
+    $AccessToken = Get-AzAccessToken `
+        -ResourceUrl "https://cognitiveservices.azure.com"
+
+    if ($AccessToken.Token -is [securestring]) {
+        # Convert SecureString for HTTP Authorization header
+        $Bstr = [Runtime.InteropServices.Marshal\]::SecureStringToBSTR(
+            $AccessToken.Token
+        )
+
+        try {
+            $Token = [Runtime.InteropServices.Marshal\]::PtrToStringBSTR(
+                $Bstr
+            )
+        }
+        finally {
+            [Runtime.InteropServices.Marshal\]::ZeroFreeBSTR($Bstr)
+        }
+    }
+    else {
+        $Token = $AccessToken.Token
+    }
+
+    if (-not $Token) {
+        throw "Failed to obtain Azure OpenAI token."
+    }
+
+    Remove-Variable PfxPassword -ErrorAction SilentlyContinue
+}
+else {
+    throw "Invalid certificate type. Choose PEM or PFX."
+}
+
+Write-Host "Authentication successful."
+Connect-AzAccount `
+    -ServicePrincipal `
+    -ApplicationId $AppId `
+    -Tenant $TenantId `
+    -CertificateThumbprint $CertThumbprint `
+    -ErrorAction Stop | Out-Null
+if ($DaysRemaining -le $WarningDays) {
+    throw "Certificate expires within $WarningDays days. Renew it."
+}
+# ==========================================
+# Azure OpenAI Authentication & API Test
+# PowerShell 5.1 / PowerShell 7
+# PEM + PFX Support
+# ==========================================
+
+# 1. Configuration
+$AppId = "<APPLICATION_CLIENT_ID>"
+$TenantId = "<TENANT_ID>"
+
+# Choose PEM or PFX
+$CertType = "PFX"
+
+$PemPath = "C:\Certificates\service-principal.pem"
+$PfxPath = "C:\Certificates\service-principal.pfx"
+
+$Resource = "<OPENAI_RESOURCE_NAME>"
+$Deployment = "<DEPLOYMENT_NAME>"
+
+$Endpoint = "https://$Resource.openai.azure.com"
+$ApiVersion = "2024-10-21"
